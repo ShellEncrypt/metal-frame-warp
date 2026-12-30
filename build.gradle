@@ -1,0 +1,38 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+base { archivesName = "metal-frame-warp" }
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+}
+processResources {
+	def version = project.version
+	inputs.property "version", version
+	filesMatching("fabric.mod.json") { expand "version": version }
+}
+java { sourceCompatibility = targetCompatibility = JavaVersion.VERSION_25 }
+
+// Test harness: opens a world in the real game and checks the warp. Never part of the mod jar.
+sourceSets {
+	harness {
+		compileClasspath += main.output + main.compileClasspath
+		runtimeClasspath += main.output + main.runtimeClasspath
+	}
+}
+loom {
+	mods {
+		metalframewarp { sourceSet sourceSets.main }
+		framewarpharness { sourceSet sourceSets.harness }
+	}
+	runs {
+		harness {
+			client()
+			property "renderpearl.vulkan.allowcpudevice", "true"
+			property "harness.warm", "250"
+			source sourceSets.harness
+			runDir "run-harness"
+			programArgs "--width", "960", "--height", "540"
+		}
+	}
+}

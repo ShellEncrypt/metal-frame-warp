@@ -1,0 +1,83 @@
+name: Mac test
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25' }
+
+      - name: Which GPU does this Mac have
+        run: |
+          sw_vers; uname -m; sysctl -n machdep.cpu.brand_string
+          cat > gpu.swift <<'S'
+          import Metal
+          if let d = MTLCreateSystemDefaultDevice() {
+            print("GPU:", d.name)
+            print("apple5:", d.supportsFamily(.apple5), "apple7:", d.supportsFamily(.apple7), "metal3:", d.supportsFamily(.metal3))
+          } else { print("GPU: none") }
+          S
+          swift gpu.swift
+
+      - name: Compile the shaders with Apple's Metal compiler
+        run: |
+          brew install glslang spirv-cross
+          mkdir -p msl
+          for s in fullscreen.vsh hand_mask.fsh latch.fsh warp.fsh; do
+            stage=frag; [ "${s##*.}" = vsh ] && stage=vert
+            glslangValidator -V --auto-map-bindings --auto-map-locations -S $stage -o msl/$s.spv src/main/resources/framewarp/$s
+            spirv-cross --msl --msl-version 20300 msl/$s.spv --output msl/$s.metal
+          done
+          cat > compile.swift <<'S'
+          import Metal
+          import Foundation
+          guard let d = MTLCreateSystemDefaultDevice() else { print("no GPU"); exit(1) }
+          var bad = false
+          for n in ["fullscreen.vsh", "hand_mask.fsh", "latch.fsh", "warp.fsh"] {
+            let src = try! String(contentsOfFile: "msl/\(n).metal", encoding: .utf8)
+            do { _ = try d.makeLibrary(source: src, options: nil); print("OK  ", n) } catch { bad = true; print("FAIL", n, error) }
+          }
+          exit(bad ? 1 : 0)
+          S
+          swift compile.swift
+
+      - name: Build the mod
+        run: ./gradlew --no-daemon build
+
+      - name: Run Minecraft with Pure Metal
+        if: success() || failure()
+        run: |
+          mkdir -p run-harness/mods
+          curl -fsSL -o run-harness/mods/puremetal.jar https://github.com/imCinq/pure-metal/releases/download/v1.4.2/pure-metal-1.4.2.jar
+          echo "b4e0594cf621ec1d4969291cc6c3887a2c5a2749e16c2580e45b020a593efeca  run-harness/mods/puremetal.jar" | shasum -a 256 -c
+          printf 'renderDistance:5\nsimulationDistance:5\nbobView:false\nmaxFps:120\nenableVsync:false\nonboardAccessibility:false\nskipMultiplayerWarning:true\ncloudStatus:"false"\nsoundCategory_master:0.0\n' > run-harness/options.txt
+          mkdir -p run-harness/config && echo 'logStats=true' > run-harness/config/metal-frame-warp.properties
+          (./gradlew --no-daemon runHarness > harness.log 2>&1) & pid=$!
+          for i in $(seq 1 90); do kill -0 $pid 2>/dev/null || break; sleep 10; done
+          if kill -0 $pid 2>/dev/null; then echo "Timed out after 15 minutes"; screencapture -x screen.png || true; kill $pid; fi
+          grep -E 'graphics backend|graphics device|Pure Metal|Frame Warp|HARNESS|ERROR|BUILD' harness.log | cut -c1-300 | head -80 || true
+          grep -q 'HARNESS DONE' harness.log
+
+      - name: Compare frames
+        if: success() || failure()
+        run: |
+          pip3 install --break-system-packages -q numpy pillow
+          cd run-harness/screenshots && python3 ../../src/harness/compare.py
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-results
+          path: |
+            harness.log
+            screen.png
+            run-harness/logs/latest.log
+            run-harness/screenshots/*.png
+            run-harness/crash-reports/*
+            build/libs/*.jar

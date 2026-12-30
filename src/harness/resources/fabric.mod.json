@@ -1,0 +1,1 @@
+{ "schemaVersion": 1, "id": "framewarpharness", "version": "1", "environment": "client", "mixins": ["harness.mixins.json"] }

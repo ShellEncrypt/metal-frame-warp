@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "package": "dev.framewarp.mixin",
+  "plugin": "dev.framewarp.MixinPlugin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["MouseHandlerMixin", "GameRendererMixin", "MinecraftMixin", "KeyboardHandlerMixin", "SDLEventHandlerMixin", "VulkanWaitMixin", "PureMetalWaitMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

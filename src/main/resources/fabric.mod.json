@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "metalframewarp",
+  "version": "${version}",
+  "name": "Metal Frame Warp",
+  "description": "Late camera warp for lower look latency. Built for Pure Metal on Apple Silicon; also runs on the game's own Vulkan renderer.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.framewarp.FrameWarpMod"] },
+  "mixins": ["framewarp.mixins.json"],
+  "depends": { "fabricloader": ">=0.20.1", "minecraft": ">=26.4 <26.5-", "java": ">=25" },
+  "suggests": { "puremetal": "*" }
+}
